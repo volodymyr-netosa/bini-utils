@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BiniLand Tiles — app_sc_StartScreenTiles editor</title>
+<style>
+  :root{
+    --row:118px; --rowgap:12px; --colgap:18px; --ratio:1.0798;
+    --bg:#0f141b; --panel:#171e28; --panel2:#1e2735; --line:#2b3646;
+    --text:#e6edf5; --muted:#8b98a9; --accent:#4da3ff; --accent2:#7c5cff;
+    --new:#ff5d8f; --lock:#ffb020; --cross:#39d98a; --danger:#ff5a5a;
+    --key:#7cc4ff; --str:#9be59b; --num:#f6c177; --bool:#c792ea; --punc:#7f8ea3;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg); color:var(--text); overflow:hidden;
+  }
+  .app{display:flex;flex-direction:column;height:100vh}
+  header{
+    display:flex;align-items:center;gap:14px;padding:10px 16px;
+    background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 auto;
+  }
+  header h1{font-size:15px;margin:0;font-weight:700;letter-spacing:.2px}
+  header .key{color:var(--muted);font:12px/1 ui-monospace,Menlo,monospace}
+  header .sp{flex:1}
+  .btn{
+    background:var(--panel2);color:var(--text);border:1px solid var(--line);
+    border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;white-space:nowrap;
+  }
+  .btn:hover{border-color:var(--accent);color:#fff}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#04121f;font-weight:600}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .toggle{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);cursor:pointer;user-select:none}
+  .toggle input{accent-color:var(--accent);width:16px;height:16px}
+
+  main{display:flex;flex:1;min-height:0}
+  .left{flex:1.35;min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--line)}
+  .right{flex:1;min-width:380px;display:flex;flex-direction:column;background:var(--panel)}
+
+  .palette{
+    display:flex;flex-direction:column;gap:6px;padding:8px 14px;flex:0 0 auto;
+    background:var(--panel);border-bottom:1px solid var(--line);
+  }
+  .palette-row{display:flex;gap:8px;align-items:center;overflow-x:auto}
+  .palette .label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.6px;
+    margin-right:2px;flex:0 0 auto;min-width:74px}
+  .chip{
+    position:relative;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;
+    width:64px;padding:6px 4px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:9px;cursor:grab;user-select:none;
+  }
+  .chip:hover{border-color:var(--accent)}
+  .chip img{width:44px;height:40px;object-fit:contain;object-position:bottom}
+  .chip .nm{font-size:9.5px;color:var(--muted);max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* used = already in the grid: dimmed with a check; unused float to the front */
+  .chip.used{opacity:.4}
+  .chip.used::after{content:"✓";position:absolute;top:1px;right:4px;color:var(--cross);font-size:11px;font-weight:800;
+    text-shadow:0 1px 2px #000}
+  .chip.unused{border-color:#33465c}
+  .chip.cross{border-style:dashed;border-color:var(--cross)}
+  .chip.cross .ph{width:44px;height:40px;display:flex;align-items:center;justify-content:center;
+    color:var(--cross);font-size:20px;font-weight:700}
+
+  .stage-wrap{flex:1;min-height:0;overflow:auto;padding:26px 22px;scrollbar-gutter:stable}
+  .stage-bg{
+    min-height:calc(100% - 0px);border-radius:14px;padding:22px 20px;
+    background:radial-gradient(120% 140% at 50% 0%,#2a3b52 0%,#1a2534 55%,#141d29 100%);
+    display:flex;flex-direction:column;gap:14px;
+    /* grow to the full content width so the background covers everything that
+       scrolls horizontally (min-width keeps it at least the viewport width) */
+    width:max-content;min-width:100%;
+  }
+  /* always-visible scroll line for the horizontally-scrolling preview */
+  .stage-wrap::-webkit-scrollbar{height:12px;width:12px}
+  .stage-wrap::-webkit-scrollbar-track{background:rgba(0,0,0,.25);border-radius:8px}
+  .stage-wrap::-webkit-scrollbar-thumb{background:#3a4a60;border-radius:8px;border:2px solid transparent;background-clip:content-box}
+  .stage-wrap::-webkit-scrollbar-thumb:hover{background:#4d6280}
+  .stage-wrap{scrollbar-color:#3a4a60 rgba(0,0,0,.25)}
+  .grid{display:flex;align-items:stretch;gap:var(--colgap);min-height:calc(2*var(--row) + var(--rowgap))}
+  .col{
+    display:grid;grid-template-rows:var(--row) var(--rowgap) var(--row);
+    flex:0 0 auto;position:relative;
+  }
+  /* tall columns size to the art's real (height-scaled) width so the
+     column gap stays uniform instead of the wider art eating into it —
+     mirrors the app spacing columns by each icon's visual extent. */
+  .col.tall{width:max-content}
+  .col.short{width:calc(var(--row) * var(--ratio))}
+  .slot{
+    position:relative;border-radius:12px;display:flex;align-items:flex-end;justify-content:center;
+    cursor:grab;transition:transform .08s;
+  }
+  .slot:active{cursor:grabbing}
+  .slot.tall{grid-row:1/4}
+  .slot.r0{grid-row:1}
+  .slot.r1{grid-row:3}
+  .slot.drag-src{opacity:.35}
+  .slot img.art{max-width:100%;max-height:100%;object-fit:contain;object-position:center bottom;pointer-events:none;
+    filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+  /* tall (1x2) tiles size by HEIGHT — exactly like the app (scale =
+     dimensions.height / texture.height). The art fills the full column height;
+     its natural width may spill into the column gap (intended), never cropped. */
+  .slot.tall img.art{height:100%;width:auto;max-width:none;max-height:100%;object-fit:contain}
+  .slot .fallback{
+    width:88%;height:82%;border-radius:12px;background:linear-gradient(160deg,#3a4b63,#28374b);
+    border:1px dashed #5a6d86;display:flex;align-items:center;justify-content:center;text-align:center;
+    color:#cdd8e6;font-size:12px;padding:6px;
+  }
+  .slot.cross{align-items:center}
+  .slot.cross .cross-ph{
+    width:90%;height:86%;border:2px dashed var(--cross);border-radius:12px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    color:var(--cross);background:rgba(57,217,138,.08);
+  }
+  .slot.cross .cross-ph .ic{font-size:26px;font-weight:800;line-height:1}
+  .slot.cross .cross-ph .tx{font-size:10px;letter-spacing:.5px;text-transform:uppercase}
+  .slot .name{
+    position:absolute;left:50%;bottom:7px;transform:translateX(-50%);
+    max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    text-align:center;font-size:10px;font-weight:700;color:#fff;
+    background:rgba(8,13,20,.62);padding:1px 7px;border-radius:7px;
+    text-shadow:0 1px 2px #000;pointer-events:none;z-index:2;
+  }
+  /* NewLabel ribbon = top-left; Lock = top-right */
+  .ribbon{position:absolute;top:6px;left:6px;width:30px;height:auto;pointer-events:none;z-index:3;
+    filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+  .lockb{position:absolute;top:6px;right:6px;width:26px;height:auto;pointer-events:none;z-index:3;
+    filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+  .badge-fallback{position:absolute;top:5px;font-size:9px;font-weight:700;padding:2px 5px;border-radius:6px;z-index:3;color:#1a1000}
+  .bf-new{left:5px;background:var(--new);color:#fff}
+  .bf-lock{right:5px;background:var(--lock)}
+
+  .ctl{
+    position:absolute;top:4px;left:50%;transform:translateX(-50%);display:none;gap:3px;z-index:5;
+    background:rgba(10,15,22,.9);border:1px solid var(--line);border-radius:8px;padding:3px;
+  }
+  .slot:hover .ctl{display:flex}
+  .ctl button{
+    border:none;background:#28323f;color:#dfe8f2;border-radius:6px;font-size:10.5px;
+    padding:3px 5px;cursor:pointer;line-height:1;font-weight:600;
+  }
+  .ctl button:hover{background:var(--accent);color:#04121f}
+  .ctl button.on{background:var(--accent);color:#04121f}
+  .ctl button.del:hover{background:var(--danger);color:#fff}
+
+  .marker{width:4px;border-radius:3px;background:var(--accent);align-self:stretch;flex:0 0 auto;
+    box-shadow:0 0 10px var(--accent);margin:0 -9px}
+  .marker-h{position:absolute;left:4px;right:4px;height:4px;border-radius:3px;background:var(--accent);
+    box-shadow:0 0 10px var(--accent);z-index:8;pointer-events:none}
+  /* pointer-drag: cursor-following clone + live state */
+  .slot,.chip{touch-action:none;user-select:none;-webkit-user-select:none}
+  body.dragging{user-select:none;-webkit-user-select:none}
+  .drag-clone{position:fixed;left:0;top:0;z-index:1000;pointer-events:none;border-radius:12px;
+    display:flex;align-items:flex-end;justify-content:center;opacity:.96;
+    transform:scale(1.04);filter:drop-shadow(0 14px 22px rgba(0,0,0,.55))}
+  .drag-clone img{width:100%;height:100%;object-fit:contain;object-position:center bottom}
+  .drag-clone.cross .cross-ph{width:100%;height:100%;border:2px dashed var(--cross);border-radius:12px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--cross);
+    background:rgba(57,217,138,.14)}
+  .drag-clone.cross .cross-ph .ic{font-size:26px;font-weight:800;line-height:1}
+  .drag-clone.cross .cross-ph .tx{font-size:10px;letter-spacing:.5px;text-transform:uppercase}
+  body.dragging{cursor:grabbing}
+  body.dragging *{cursor:grabbing!important}
+
+  /* right / editor */
+  .editor-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .editor-head .status{font-size:12px;font-weight:600}
+  .status.ok{color:var(--cross)} .status.err{color:var(--danger)}
+  .editor-wrap{position:relative;flex:1;min-height:0;overflow:hidden}
+  .editor-wrap pre,.editor-wrap textarea{
+    margin:0;position:absolute;inset:0;padding:14px 16px;border:0;
+    font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    white-space:pre;overflow:auto;tab-size:2;
+  }
+  .editor-wrap pre{color:var(--text);pointer-events:none;z-index:1}
+  .editor-wrap textarea{
+    color:transparent;background:transparent;caret-color:var(--accent);resize:none;z-index:2;
+    outline:none;-webkit-text-fill-color:transparent;
+  }
+  .editor-wrap textarea::selection{background:rgba(77,163,255,.3)}
+  .tk-key{color:var(--key)} .tk-str{color:var(--str)} .tk-num{color:var(--num)}
+  .tk-bool{color:var(--bool)} .tk-null{color:var(--bool)} .tk-punc{color:var(--punc)}
+  .errbar{padding:8px 14px;background:rgba(255,90,90,.12);color:#ffb3b3;font-size:12px;
+    border-top:1px solid var(--line);display:none;font-family:ui-monospace,monospace}
+  .errbar.show{display:block}
+  .hint{color:var(--muted);font-size:11px}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#04121f;
+    border:1px solid var(--accent);color:#fff;padding:9px 16px;border-radius:9px;font-size:13px;
+    opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>BiniLand Tiles</h1>
+    <span class="key">Default › app_sc_StartScreenTiles</span>
+    <span class="sp"></span>
+    <label class="toggle"><input type="checkbox" id="cpEnabled"> CrossPromoEnabled</label>
+    <label class="toggle" title="Preview only: show the grid as it looks before/after cross-promos load">
+      <input type="checkbox" id="cpLoaded" checked> Cross-promo loaded</label>
+    <button class="btn" id="loadIos">Load iOS</button>
+    <button class="btn" id="loadAndroid">Load Android</button>
+    <button class="btn" id="fmt">Format JSON</button>
+    <button class="btn primary" id="copy">Copy JSON</button>
+  </header>
+
+  <main>
+    <div class="left">
+      <div class="palette" id="palette">
+        <div class="palette-row">
+          <span class="label">Cross-promo</span>
+          <div class="chip cross" data-kind="cross" title="Cross-promo placeholder">
+            <div class="ph">✚</div><div class="nm">Cross&nbsp;promo</div>
+          </div>
+        </div>
+        <div class="palette-row" id="paletteTiles">
+          <span class="label">Tiles — drag in</span>
+        </div>
+      </div>
+      <div class="stage-wrap" id="stageWrap">
+        <div class="stage-bg">
+          <div class="grid" id="grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="editor-head">
+        <span class="status ok" id="status">valid</span>
+        <span class="sp" style="flex:1"></span>
+        <span class="hint">edits sync live ⇄ preview</span>
+      </div>
+      <div class="editor-wrap">
+        <pre id="hl"></pre>
+        <textarea id="ta" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      </div>
+      <div class="errbar" id="errbar"></div>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script>
+(function(){
+  "use strict";
+  const D = window.BLT_DATA || {tiles:{},badges:{},defaults:{},defaultSizes:{}};
+  const TILES = D.tiles, BADGES = D.badges, SIZES = D.defaultSizes || {};
+  const RATIO = 406/376;
+
+  // ---- state: linear ordered slots (tiles + cross placeholders) --------------
+  // cpLoaded is preview-only (does NOT affect the JSON): mirrors whether the
+  // cross-promo content has loaded yet, which is what makes the crosses appear.
+  let state = { cpEnabled:true, cpLoaded:true, slots:[] };
+  let suppressEditor = false;  // guards grid->editor->grid feedback
+  let uidSeq = 1;
+  const newUid = () => uidSeq++;   // stable per-slot id, used to match tiles across re-renders for FLIP
+
+  // ---- art / size helpers ----------------------------------------------------
+  function artKey(name, size){
+    const k = (name||'').toLowerCase();
+    if(size && size[1]===1 && TILES[k+'_small']) return k+'_small';
+    return k;
+  }
+  function defaultSize(name){
+    const s = SIZES[(name||'').toLowerCase()];
+    return s ? s.slice() : [1,1];
+  }
+  // A tile is size-switchable only when it has purpose-drawn art for both
+  // variants (a `<name>_small` companion frame exists in the atlas). Today only
+  // ColorMatch qualifies; every other tile ships a single fixed size.
+  function canResize(name){ return !!TILES[(name||'').toLowerCase()+'_small']; }
+
+  // ---- remote <-> slots ------------------------------------------------------
+  function slotsToRemote(){
+    const Entities=[], CrossPromoPositions=[];
+    for(const s of state.slots){
+      if(s.type==='cross'){
+        const idx = Entities.length-1;      // cross renders AFTER preceding entity
+        if(idx>=0) CrossPromoPositions.push(idx);
+        // a leading cross (no preceding entity) is not representable in the remote
+      } else {
+        const e = { Name:s.name, IconSize:s.size.slice(), NewLabel:!!s.newLabel };
+        if(s.lock) e.Lock = true;
+        Entities.push(e);
+      }
+    }
+    CrossPromoPositions.sort((a,b)=>a-b);
+    return { CrossPromoEnabled: !!state.cpEnabled, CrossPromoPositions, Entities };
+  }
+  function remoteToSlots(r){
+    const slots=[];
+    const counts={};
+    for(const p of (r.CrossPromoPositions||[])) counts[p]=(counts[p]||0)+1;
+    (r.Entities||[]).forEach((e,i)=>{
+      slots.push({
+        type:'tile', uid:newUid(), name:e.Name,
+        size: Array.isArray(e.IconSize)&&e.IconSize.length===2 ? e.IconSize.slice() : defaultSize(e.Name),
+        newLabel: !!e.NewLabel, lock: !!e.Lock
+      });
+      for(let c=0;c<(counts[i]||0);c++) slots.push({type:'cross', uid:newUid()});
+    });
+    return { cpEnabled: r.CrossPromoEnabled!==false, slots };
+  }
+
+  // Crosses only take up space when cross-promo is both enabled and loaded —
+  // exactly when the app inserts them. Toggling `cpLoaded` off previews the
+  // pre-load layout. Entries carry their TRUE index into state.slots so drag &
+  // per-tile edits keep working while some slots are hidden.
+  function visibleEntries(){
+    const showCross = state.cpEnabled && state.cpLoaded;
+    const out=[];
+    state.slots.forEach((slot,idx)=>{
+      if(slot.type==='cross' && !showCross) return;
+      out.push({slot,idx});
+    });
+    return out;
+  }
+
+  // ---- column packing (2 rows; a tall tile takes a full column, shorts stack) ----
+  function packColumns(entries){
+    const cols=[]; let cur={items:[],h:0};
+    for(const e of entries){
+      const hb = (e.slot.type==='tile' && e.slot.size[1]===2) ? 2 : 1;
+      if(hb===2 || cur.h+hb>2){
+        if(cur.items.length) cols.push(cur);
+        cur={items:[{...e,h:hb}],h:hb};
+        if(hb===2){ cols.push(cur); cur={items:[],h:0}; }
+      } else {
+        cur.items.push({...e,h:hb}); cur.h+=hb;
+      }
+    }
+    if(cur.items.length) cols.push(cur);
+    return cols;
+  }
+
+  // ---- render preview --------------------------------------------------------
+  const grid = document.getElementById('grid');
+  function render(){
+    grid.innerHTML='';
+    const cols = packColumns(visibleEntries());
+    cols.forEach(col=>{
+      const tall = col.items.some(it=>it.h===2);
+      const colEl = document.createElement('div');
+      colEl.className = 'col '+(tall?'tall':'short');
+      col.items.forEach((it,rowIdx)=>{
+        colEl.appendChild(buildSlot(it.slot, it.idx, it.h===2, rowIdx));
+      });
+      grid.appendChild(colEl);
+    });
+    if(state.slots.length===0){
+      const hint=document.createElement('div');
+      hint.style.cssText='color:#9fb0c4;align-self:center;padding:40px;font-size:14px';
+      hint.textContent='Drag tiles or a cross-promo placeholder here — or paste JSON on the right.';
+      grid.appendChild(hint);
+    }
+  }
+
+  function buildSlot(slot, idx, isTall, rowIdx){
+    const el=document.createElement('div');
+    el.className='slot '+(isTall?'tall':(rowIdx===0?'r0':'r1'))+(slot._dragging?' drag-src':'');
+    el.dataset.idx=idx;
+    el.dataset.uid=slot.uid;
+
+    if(slot.type==='cross'){
+      el.classList.add('cross');
+      el.innerHTML='<div class="cross-ph"><div class="ic">✚</div><div class="tx">Cross&nbsp;Promo</div></div>'
+        +'<div class="ctl"><button class="del" data-act="del" title="Remove">✕</button></div>';
+    } else {
+      const key=artKey(slot.name, slot.size);
+      const uri=TILES[key];
+      let inner = uri
+        ? '<img class="art" src="'+uri+'" alt="'+esc(slot.name)+'">'
+        : '<div class="fallback">'+esc(slot.name)+'</div>';
+      // badges
+      if(slot.newLabel){
+        inner += BADGES.new ? '<img class="ribbon" src="'+BADGES.new+'">'
+                            : '<span class="badge-fallback bf-new">NEW</span>';
+      }
+      if(slot.lock){
+        inner += BADGES.lock ? '<img class="lockb" src="'+BADGES.lock+'">'
+                             : '<span class="badge-fallback bf-lock">🔒</span>';
+      }
+      inner += '<div class="name">'+esc(slot.name)+'</div>';
+      // Size toggle only for tiles that ship both variants (see canResize).
+      const sizeBtn = canResize(slot.name)
+        ? '<button data-act="size" title="Switch 1×1 / 1×2 variant">'+(slot.size[1]===2?'1×2':'1×1')+'</button>'
+        : '';
+      inner += '<div class="ctl">'
+        + sizeBtn
+        + '<button data-act="new" class="'+(slot.newLabel?'on':'')+'" title="NewLabel ribbon">N</button>'
+        + '<button data-act="lock" class="'+(slot.lock?'on':'')+'" title="Lock">L</button>'
+        + '<button class="del" data-act="del" title="Remove">✕</button>'
+        + '</div>';
+      el.innerHTML=inner;
+    }
+
+    // per-tile controls
+    el.querySelectorAll('.ctl button').forEach(b=>{
+      b.addEventListener('click',ev=>{ ev.stopPropagation(); tileAction(idx, b.dataset.act); });
+      b.addEventListener('pointerdown',ev=>ev.stopPropagation());
+    });
+
+    // pointer-based drag source (see the drag layer below)
+    el.addEventListener('pointerdown',ev=>{
+      if(ev.button!==0 || ev.target.closest('.ctl')) return;
+      beginPointerDrag(ev, ()=>({from:'grid', slot:state.slots[+el.dataset.idx], grabEl:el}));
+    });
+    return el;
+  }
+
+  function tileAction(idx, act){
+    const s=state.slots[idx];
+    if(!s) return;
+    if(act==='del') state.slots.splice(idx,1);
+    else if(act==='size') s.size=[1, s.size[1]===2?1:2];
+    else if(act==='new') s.newLabel=!s.newLabel;
+    else if(act==='lock') s.lock=!s.lock;
+    commit();
+  }
+
+  // ---- drag layer: pointer-based sortable (clone + live reorder + FLIP) -------
+  // Modeled on how SortableJS / dnd-kit feel: unified pointer events, a small
+  // drag tolerance, a cursor-following clone, the list reorders LIVE as you move
+  // (not a marker committed on drop), and displaced tiles glide via FLIP.
+  const stageWrap=document.getElementById('stageWrap');
+  const css=getComputedStyle(document.documentElement);
+  const ROW=parseFloat(css.getPropertyValue('--row'))||118;
+  const ROWGAP=parseFloat(css.getPropertyValue('--rowgap'))||12;
+  const TILT=1.3;                          // rough tall-tile width factor for the floating clone
+  let drag=null;                           // active drag session
+
+  function slotEls(){ return [...grid.querySelectorAll('.slot')]; }
+  function colEls(){ return [...grid.querySelectorAll('.col')]; }
+  function pointerInStage(px,py){ const r=stageWrap.getBoundingClientRect(); return px>=r.left&&px<=r.right&&py>=r.top&&py<=r.bottom; }
+
+  // FLIP: capture rects by uid, then after a re-render animate each tile from
+  // its old position to the new one.
+  function captureRects(){ const m=new Map(); slotEls().forEach(el=>m.set(el.dataset.uid, el.getBoundingClientRect())); return m; }
+  function flip(prev){
+    slotEls().forEach(el=>{
+      const b=prev.get(el.dataset.uid); if(!b) return;
+      const a=el.getBoundingClientRect();
+      const dx=b.left-a.left, dy=b.top-a.top;
+      if(!dx && !dy) return;
+      el.style.transition='none';
+      el.style.transform=`translate(${dx}px,${dy}px)`;
+      requestAnimationFrame(()=>{ el.style.transition='transform 160ms cubic-bezier(.2,.7,.3,1)'; el.style.transform=''; });
+    });
+  }
+
+  function makeClone(slot,w,h){
+    const c=document.createElement('div');
+    c.className='drag-clone'+(slot.type==='cross'?' cross':'');
+    c.style.width=w+'px'; c.style.height=h+'px';
+    if(slot.type==='cross'){
+      c.innerHTML='<div class="cross-ph"><div class="ic">✚</div><div class="tx">Cross&nbsp;Promo</div></div>';
+    } else {
+      const uri=TILES[artKey(slot.name,slot.size)];
+      c.innerHTML = uri ? '<img src="'+uri+'">' : '<div class="fallback">'+esc(slot.name)+'</div>';
+    }
+    document.body.appendChild(c);
+    return c;
+  }
+
+  // Render the closed-up base layout with the dragged tile inserted at gap `g`
+  // as a dimmed ghost (or nothing, when g is null). Does not mutate drag.gap.
+  function renderGhostAt(g){
+    if(g==null){ render(); return; }
+    const gg=clampGap(g);
+    state.slots.splice(gg,0,drag.slot);
+    render();
+    state.slots.splice(gg,1);
+  }
+  function renderGhost(){ renderGhostAt(drag.gap); }
+  function clampGap(g){ return Math.max(0,Math.min(g,state.slots.length)); }
+  function ghostRect(){ const e=grid.querySelector('.slot[data-uid="'+drag.slot.uid+'"]'); return e?e.getBoundingClientRect():null; }
+
+  // Seed gap from the CURRENT display (ghost present): nearest column by X, then
+  // nearest non-ghost tile by Y; convert that displayed index back to a base index
+  // (the ghost sits at drag.gap, so everything after it is shifted by one).
+  function seedGap(px,py){
+    const cols=colEls();
+    if(!cols.length) return 0;
+    const uid=String(drag.slot.uid);
+    const toBase = di => (drag.gap==null || di<drag.gap) ? di : di-1;
+    let tcol=cols[0], tr=cols[0].getBoundingClientRect(), best=Infinity;
+    for(const c of cols){ const r=c.getBoundingClientRect(); const dh=px<r.left?r.left-px:(px>r.right?px-r.right:0); if(dh<best){best=dh;tcol=c;tr=r;} }
+    const own=[...tcol.querySelectorAll('.slot')].filter(e=>e.dataset.uid!==uid);
+    if(!own.length){ const all=[...tcol.querySelectorAll('.slot')].map(e=>+e.dataset.idx); return all.length?toBase(Math.min(...all)):0; }
+    if(!(px>=tr.left&&px<=tr.right)){
+      const idxs=own.map(e=>toBase(+e.dataset.idx));
+      return px<(tr.left+tr.right)/2 ? Math.min(...idxs) : Math.max(...idxs)+1;
+    }
+    let bestEl=own[0], br=own[0].getBoundingClientRect(), bd=Infinity;
+    for(const el of own){ const r=el.getBoundingClientRect(); const d=Math.abs((r.top+r.height/2)-py); if(d<bd){bd=d;bestEl=el;br=r;} }
+    const bi=toBase(+bestEl.dataset.idx), cy=br.top+br.height/2;
+    return py>cy ? bi+1 : bi;
+  }
+
+  const isTallSlot = s => s.type==='tile' && s.size[1]===2;
+
+  // A tall (1x2) tile occupies a whole column, so it must only ever land ON a column
+  // boundary — never between the two tiles of a stacked column (which would split
+  // that pair). Snap to the nearest boundary by X, measured on the CURRENT DISPLAY
+  // (the ghost is present) so boundaries sit where the user sees them — measuring
+  // on the closed-up base instead makes neighbouring shorts re-pair and jump the
+  // moment you nudge the tile. Displayed indices are converted back to base indices
+  // (the ghost occupies drag.gap, so everything after it is shifted by one).
+  function tallGap(px){
+    const cols=colEls();
+    if(!cols.length) return drag.gap==null?0:drag.gap;
+    const uid=String(drag.slot.uid);
+    const toBase = di => (drag.gap==null || di<drag.gap) ? di : di-1;
+    const bounds=[];
+    cols.forEach(c=>{
+      const nonGhost=[...c.querySelectorAll('.slot')].filter(e=>e.dataset.uid!==uid).map(e=>+e.dataset.idx);
+      if(!nonGhost.length) return;              // the ghost's own column — not an anchor
+      bounds.push({x:c.getBoundingClientRect().left, gap:toBase(Math.min(...nonGhost))});
+    });
+    const last=cols[cols.length-1];
+    const lastNon=[...last.querySelectorAll('.slot')].filter(e=>e.dataset.uid!==uid).map(e=>+e.dataset.idx);
+    if(lastNon.length) bounds.push({x:last.getBoundingClientRect().right, gap:toBase(Math.max(...lastNon))+1});
+    if(!bounds.length) return drag.gap==null?0:drag.gap;
+    let best=bounds[0], bd=Infinity;
+    for(const b of bounds){ const d=Math.abs(b.x-px); if(d<bd){ bd=d; best=b; } }
+    return best.gap;
+  }
+
+  // Choose the gap whose rendered GHOST lands under the pointer. Hysteresis keeps it
+  // from jittering on slow moves: while the pointer stays within a margin of the
+  // CURRENT ghost, the gap is held; only once it clearly leaves do we seed a new
+  // candidate and test it + its parity neighbours, picking the one that puts the
+  // ghost under the cursor. Leaves the DOM restored to the current gap so the caller
+  // can capture-then-FLIP cleanly. Returns the chosen (base) gap.
+  function resolveGap(px,py){
+    const cur=drag.gap, M=10;
+    // Tall tiles snap to column boundaries (never split a stacked pair). tallGap
+    // measures the current display and does not touch the DOM, so nothing to restore.
+    if(isTallSlot(drag.slot)){
+      if(cur!=null){ const r=ghostRect(); if(r && px>=r.left-M && px<=r.right+M) return cur; }
+      return tallGap(px);
+    }
+    if(cur!=null){
+      const r=ghostRect();                 // DOM currently shows the ghost at `cur`
+      if(r && px>=r.left-M && px<=r.right+M && py>=r.top-M && py<=r.bottom+M) return cur;
+    }
+    const seed=clampGap(seedGap(px,py));
+    const cands=[...new Set([seed,seed-1,seed+1,cur])].filter(g=>g!=null && g>=0 && g<=state.slots.length);
+    const dist=g=>{ renderGhostAt(g); const r=ghostRect(); if(!r) return Infinity;
+      const dx=Math.max(r.left-px,px-r.right,0), dy=Math.max(r.top-py,py-r.bottom,0); return dx*dx+dy*dy; };
+    let bestG=cands[0], bestD=Infinity;
+    for(const g of cands){ const d=dist(g); if(d<bestD){ bestD=d; bestG=g; } }
+    renderGhostAt(cur);                     // restore DOM to current gap for the FLIP baseline
+    return bestG;
+  }
+
+  // Called from pointerdown on a grid tile or a palette chip. `describe` returns
+  // {from:'grid'|'palette', slot, grabEl?} — evaluated lazily when the tolerance
+  // is crossed so a plain click never becomes a drag.
+  function beginPointerDrag(downEv, describe){
+    const sx=downEv.clientX, sy=downEv.clientY;
+    const onMove=ev=>{
+      if(!drag){
+        if(Math.hypot(ev.clientX-sx,ev.clientY-sy) < 5) return;   // tolerance
+        startDrag(describe(), ev);
+      }
+      ev.preventDefault();
+      drag.px=ev.clientX; drag.py=ev.clientY;
+      positionClone();
+      processMove();                       // reorder is driven by real pointer moves
+    };
+    const onUp=ev=>{
+      window.removeEventListener('pointermove',onMove);
+      window.removeEventListener('pointerup',onUp);
+      if(drag) endDrag();
+    };
+    window.addEventListener('pointermove',onMove);
+    window.addEventListener('pointerup',onUp);
+  }
+
+  function startDrag(desc, ev){
+    const isNew = desc.from==='palette';
+    const slot = desc.slot;
+    let w,h,offX,offY;
+    if(desc.grabEl){
+      const r=desc.grabEl.getBoundingClientRect();
+      w=r.width; h=r.height; offX=ev.clientX-r.left; offY=ev.clientY-r.top;
+    } else {
+      const tall = slot.type==='tile' && slot.size[1]===2;
+      h = tall ? 2*ROW+ROWGAP : ROW;
+      w = tall ? ROW*TILT : ROW*RATIO;
+      offX=w/2; offY=h/2;
+    }
+    slot._dragging=true;
+    drag={ slot, isNew, px:ev.clientX, py:ev.clientY, offX, offY,
+           lpx:null, lpy:null, lsc:null, gap:null, origIndex:-1, clone:makeClone(slot,w,h) };
+    if(!isNew){
+      drag.origIndex = state.slots.indexOf(slot);
+      state.slots.splice(drag.origIndex,1);   // pull the tile OUT → closed-up base layout
+      drag.gap = drag.origIndex;              // ghost starts where it was (no jump on pickup)
+    }
+    document.body.classList.add('dragging');
+    positionClone();
+    renderGhost();
+    loop();                                   // rAF: clone follow + edge auto-scroll
+    processMove();                            // initial gap from the pointer
+  }
+
+  function positionClone(){
+    if(!drag) return;
+    drag.clone.style.left=(drag.px-drag.offX)+'px';
+    drag.clone.style.top =(drag.py-drag.offY)+'px';
+  }
+
+  // Recompute the ghost position. Runs on every pointermove (reliable, not tied to
+  // rAF), and again whenever edge-auto-scroll shifts the geometry. Because the base
+  // layout is fixed for the whole drag, this is deterministic in the pointer alone
+  // — no oscillation, no direction dependence.
+  function processMove(){
+    if(!drag) return;
+    if(drag.px===drag.lpx && drag.py===drag.lpy && stageWrap.scrollLeft===drag.lsc) return;
+    drag.lpx=drag.px; drag.lpy=drag.py; drag.lsc=stageWrap.scrollLeft;
+    const over=pointerInStage(drag.px,drag.py);
+    const target = over ? resolveGap(drag.px,drag.py) : (drag.isNew ? null : drag.origIndex);
+    if(target===drag.gap) return;             // unchanged → no re-render (kills the jitter)
+    const prev=captureRects();                // resolveGap left the DOM at the old gap
+    drag.gap=target;
+    renderGhost();                            // settle the ghost at the new gap
+    flip(prev);
+  }
+
+  function loop(){
+    if(!drag) return;
+    positionClone();
+    if(edgeAutoScroll()){ drag.lsc=null; processMove(); }   // scrolled → force re-eval
+    drag.raf=requestAnimationFrame(loop);
+  }
+
+  function edgeAutoScroll(){
+    const r=stageWrap.getBoundingClientRect(), m=48, before=stageWrap.scrollLeft;
+    if(drag.px < r.left+m) stageWrap.scrollLeft -= Math.ceil((r.left+m-drag.px)/6);
+    else if(drag.px > r.right-m) stageWrap.scrollLeft += Math.ceil((drag.px-(r.right-m))/6);
+    return stageWrap.scrollLeft!==before;
+  }
+
+  function endDrag(){
+    cancelAnimationFrame(drag.raf);
+    drag.clone.remove();
+    document.body.classList.remove('dragging');
+    drag.slot._dragging=false;
+    if(drag.gap!=null){                       // drop it back into the model at the ghost spot
+      const g=Math.max(0,Math.min(drag.gap,state.slots.length));
+      state.slots.splice(g,0,drag.slot);
+    }
+    drag=null;
+    commit();                                 // repaint (clears dim) + sync JSON
+  }
+
+  // ---- palette ---------------------------------------------------------------
+  function buildPalette(){
+    const pal=document.getElementById('palette');
+    const tilesRow=document.getElementById('paletteTiles');
+    // Only tiles that have a configured default size (present in SIZES).
+    // Drops atlas leftovers with no config, e.g. `monsterbox`, and `_small` art.
+    const names=Object.keys(TILES).filter(k=>!k.endsWith('_small') && SIZES[k]).sort();
+    for(const name of names){
+      const chip=document.createElement('div');
+      chip.className='chip'; chip.dataset.kind='tile'; chip.dataset.name=name;
+      chip.title='Add '+name;
+      chip.innerHTML='<img src="'+TILES[name]+'"><div class="nm">'+esc(name)+'</div>';
+      tilesRow.appendChild(chip);
+    }
+    pal.querySelectorAll('.chip').forEach(chip=>{
+      chip.addEventListener('pointerdown',ev=>{
+        if(ev.button!==0) return;
+        ev.preventDefault();
+        beginPointerDrag(ev, ()=>({ from:'palette', slot: chip.dataset.kind==='cross'
+          ? {type:'cross', uid:newUid()}
+          : {type:'tile', uid:newUid(), name:cap(chip.dataset.name), size:defaultSize(chip.dataset.name), newLabel:false, lock:false} }));
+      });
+    });
+    updatePalette();
+  }
+
+  // Mark each tile chip used (already in the grid) or unused, and float the unused
+  // ones to the front so it's easy to see and grab what hasn't been placed yet.
+  function updatePalette(){
+    const tilesRow=document.getElementById('paletteTiles');
+    if(!tilesRow) return;
+    const used=new Set(state.slots.filter((s)=>s.type==='tile').map((s)=>(s.name||'').toLowerCase()));
+    const chips=[...tilesRow.querySelectorAll('.chip')];
+    for(const c of chips){
+      const u=used.has(c.dataset.name);
+      c.classList.toggle('used',u);
+      c.classList.toggle('unused',!u);
+    }
+    chips.sort((a,b)=>{
+      const ua=used.has(a.dataset.name), ub=used.has(b.dataset.name);
+      if(ua!==ub) return ua?1:-1;                 // unused first
+      return a.dataset.name.localeCompare(b.dataset.name);
+    });
+    for(const c of chips) tilesRow.appendChild(c);  // label stays first; chips reflow after it
+  }
+  // Prefer the canonical casing used in the remotes/config for known tiles.
+  const CANON = {};
+  (function(){
+    const merge = r => (r&&r.Entities||[]).forEach(e=>{ CANON[e.Name.toLowerCase()]=e.Name; });
+    merge(D.defaults&&D.defaults.ios); merge(D.defaults&&D.defaults.android);
+    // a few known display names not present in presets
+    Object.assign(CANON,{colormatch:'ColorMatch',mysterybox:'MysteryBox',storyworld:'StoryWorld',
+      howtodraw:'HowtoDraw',drawingpad:'DrawingPad',stardrawing:'StarDrawing',dressup:'Dressup',
+      colorbynumbers:'Colorbynumbers',funnystars:'FunnyStars',monsterbox:'MonsterBox'});
+  })();
+  function cap(k){ return CANON[k] || (k.charAt(0).toUpperCase()+k.slice(1)); }
+
+  // ---- editor (textarea + syntax-highlight overlay) --------------------------
+  const ta=document.getElementById('ta'), hl=document.getElementById('hl'),
+        statusEl=document.getElementById('status'), errbar=document.getElementById('errbar');
+  function highlight(src){
+    let out='', re=/("(?:\\.|[^"\\])*"\s*:)|("(?:\\.|[^"\\])*")|(\b-?\d+(?:\.\d+)?(?:e[+-]?\d+)?\b)|(\btrue\b|\bfalse\b)|(\bnull\b)|([{}\[\],:])/gi;
+    let last=0,m;
+    while((m=re.exec(src))){
+      out+=esc(src.slice(last,m.index));
+      if(m[1]) out+='<span class="tk-key">'+esc(m[1])+'</span>';
+      else if(m[2]) out+='<span class="tk-str">'+esc(m[2])+'</span>';
+      else if(m[3]) out+='<span class="tk-num">'+esc(m[3])+'</span>';
+      else if(m[4]) out+='<span class="tk-bool">'+esc(m[4])+'</span>';
+      else if(m[5]) out+='<span class="tk-null">'+esc(m[5])+'</span>';
+      else out+='<span class="tk-punc">'+esc(m[6])+'</span>';
+      last=re.lastIndex;
+    }
+    out+=esc(src.slice(last));
+    return out+'\n';
+  }
+  function paintEditor(text){
+    ta.value=text; hl.innerHTML=highlight(text);
+  }
+  ta.addEventListener('input',()=>{ hl.innerHTML=highlight(ta.value); onEditorEdit(); });
+  ta.addEventListener('scroll',()=>{ hl.scrollTop=ta.scrollTop; hl.scrollLeft=ta.scrollLeft; });
+
+  let editTimer=null;
+  function onEditorEdit(){
+    clearTimeout(editTimer);
+    editTimer=setTimeout(()=>{
+      let obj;
+      try{ obj=JSON.parse(ta.value); }
+      catch(e){ setStatus(false, e.message); return; }
+      if(!obj||typeof obj!=='object'||!Array.isArray(obj.Entities)){
+        setStatus(false,'Expected an object with an "Entities" array.'); return;
+      }
+      setStatus(true);
+      const r=remoteToSlots(obj);
+      state.cpEnabled=r.cpEnabled; state.slots=r.slots;
+      document.getElementById('cpEnabled').checked=state.cpEnabled;
+      suppressEditor=true; render(); suppressEditor=false;
+      updatePalette();
+    },160);
+  }
+  function setStatus(ok,msg){
+    statusEl.textContent = ok?'valid':'invalid JSON';
+    statusEl.className='status '+(ok?'ok':'err');
+    errbar.textContent = ok?'':('⚠ '+msg);
+    errbar.classList.toggle('show',!ok);
+  }
+
+  // ---- commit: single source of truth pushes to both views -------------------
+  function commit(){
+    render();
+    updatePalette();
+    if(!suppressEditor){
+      const json=JSON.stringify(slotsToRemote(),null,2);
+      paintEditor(json); setStatus(true);
+    }
+  }
+
+  // ---- toolbar ---------------------------------------------------------------
+  document.getElementById('cpEnabled').addEventListener('change',e=>{ state.cpEnabled=e.target.checked; commit(); });
+  // preview-only: does not touch the JSON, just repacks with/without crosses
+  document.getElementById('cpLoaded').addEventListener('change',e=>{ state.cpLoaded=e.target.checked; render(); });
+  document.getElementById('loadIos').addEventListener('click',()=>loadPreset('ios'));
+  document.getElementById('loadAndroid').addEventListener('click',()=>loadPreset('android'));
+  document.getElementById('fmt').addEventListener('click',()=>{
+    try{ paintEditor(JSON.stringify(JSON.parse(ta.value),null,2)); setStatus(true); }
+    catch(e){ setStatus(false,e.message); }
+  });
+  document.getElementById('copy').addEventListener('click',()=>{
+    const txt=JSON.stringify(slotsToRemote(),null,2);
+    navigator.clipboard?.writeText(txt).then(()=>toast('JSON copied to clipboard'),()=>fallbackCopy(txt));
+  });
+  function fallbackCopy(t){ ta.focus(); ta.select(); document.execCommand&&document.execCommand('copy'); toast('JSON selected — ⌘C to copy'); }
+
+  function loadPreset(plat){
+    const r = D.defaults && D.defaults[plat];
+    if(!r){ toast('No '+plat+' preset baked in'); return; }
+    const s=remoteToSlots(r); state.cpEnabled=s.cpEnabled; state.slots=s.slots;
+    document.getElementById('cpEnabled').checked=state.cpEnabled;
+    commit(); toast('Loaded '+plat+' preset');
+  }
+
+  // ---- utils -----------------------------------------------------------------
+  function esc(s){ return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+  let toastTimer=null;
+  function toast(msg){
+    const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),1600);
+  }
+
+  // ---- boot ------------------------------------------------------------------
+  buildPalette();
+  loadPreset('ios');   // start from the current shipping iOS config
+})();
+</script>
+</body>
+</html>
