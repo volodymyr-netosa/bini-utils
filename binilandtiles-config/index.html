@@ -665,9 +665,12 @@
   function buildPalette(){
     const pal=document.getElementById('palette');
     const tilesRow=document.getElementById('paletteTiles');
-    // Only tiles that have a configured default size (present in SIZES).
-    // Drops atlas leftovers with no config, e.g. `monsterbox`, and `_small` art.
-    const names=Object.keys(TILES).filter(k=>!k.endsWith('_small') && SIZES[k]).sort();
+    // Only tiles that have a configured default size (present in SIZES). Drops
+    // atlas leftovers with no config (e.g. `monsterbox`) and `_small` art. Also
+    // drops tiles that exist in the atlas/config but aren't BiniLand lobby tiles:
+    // `funnystars` belongs to the Smart start screen (BiniLand uses StarDrawing).
+    const NOT_BINILAND=new Set(['funnystars']);
+    const names=Object.keys(TILES).filter(k=>!k.endsWith('_small') && SIZES[k] && !NOT_BINILAND.has(k)).sort();
     for(const name of names){
       const chip=document.createElement('div');
       chip.className='chip'; chip.dataset.kind='tile'; chip.dataset.name=name;
