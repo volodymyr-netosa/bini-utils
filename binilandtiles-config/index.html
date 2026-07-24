@@ -55,8 +55,8 @@
   .chip:hover{border-color:var(--accent)}
   .chip img{width:44px;height:40px;object-fit:contain;object-position:bottom}
   .chip .nm{font-size:9.5px;color:var(--muted);max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  /* used = already in the grid: dimmed with a check; unused float to the front */
-  .chip.used{opacity:.4}
+  /* used = already in the grid: dimmed, not draggable; unused float to the front */
+  .chip.used{opacity:.4;cursor:not-allowed}
   .chip.used::after{content:"✓";position:absolute;top:1px;right:4px;color:var(--cross);font-size:11px;font-weight:800;
     text-shadow:0 1px 2px #000}
   .chip.unused{border-color:#33465c}
@@ -678,6 +678,9 @@
     pal.querySelectorAll('.chip').forEach(chip=>{
       chip.addEventListener('pointerdown',ev=>{
         if(ev.button!==0) return;
+        // Tiles are unique in the grid — block dragging one that's already placed
+        // (a "used" chip). Cross-promo placeholders may be added any number of times.
+        if(chip.dataset.kind!=='cross' && isTileUsed(chip.dataset.name)) return;
         ev.preventDefault();
         beginPointerDrag(ev, ()=>({ from:'palette', slot: chip.dataset.kind==='cross'
           ? {type:'cross', uid:newUid()}
@@ -685,6 +688,10 @@
       });
     });
     updatePalette();
+  }
+
+  function isTileUsed(lowerName){
+    return state.slots.some((s)=>s.type==='tile' && (s.name||'').toLowerCase()===lowerName);
   }
 
   // Mark each tile chip used (already in the grid) or unused, and float the unused
@@ -698,6 +705,7 @@
       const u=used.has(c.dataset.name);
       c.classList.toggle('used',u);
       c.classList.toggle('unused',!u);
+      c.title = u ? c.dataset.name+' — already in the grid' : 'Add '+c.dataset.name;
     }
     chips.sort((a,b)=>{
       const ua=used.has(a.dataset.name), ub=used.has(b.dataset.name);
