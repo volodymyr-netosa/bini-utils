@@ -249,7 +249,7 @@
 (function(){
   "use strict";
   const D = window.BLT_DATA || {tiles:{},badges:{},defaults:{},defaultSizes:{}};
-  const TILES = D.tiles, BADGES = D.badges, SIZES = D.defaultSizes || {};
+  const TILES = D.tiles, BADGES = D.badges, SIZES = D.defaultSizes || {}, VARIANTS = D.variants || {};
   const RATIO = 406/376;
 
   // ---- state: linear ordered slots (tiles + cross placeholders) --------------
@@ -263,17 +263,20 @@
   // ---- art / size helpers ----------------------------------------------------
   function artKey(name, size){
     const k = (name||'').toLowerCase();
-    if(size && size[1]===1 && TILES[k+'_small']) return k+'_small';
-    return k;
+    const v = VARIANTS[k];
+    if(!v) return k;
+    const want = (size||defaultSize(k))[1]===2 ? '1x2' : '1x1';
+    return v[want] || v['1x1'] || v['1x2'];
   }
   function defaultSize(name){
     const s = SIZES[(name||'').toLowerCase()];
     return s ? s.slice() : [1,1];
   }
-  // A tile is size-switchable only when it has purpose-drawn art for both
-  // variants (a `<name>_small` companion frame exists in the atlas). Today only
-  // ColorMatch qualifies; every other tile ships a single fixed size.
-  function canResize(name){ return !!TILES[(name||'').toLowerCase()+'_small']; }
+  // A tile is size-switchable only when its config ships art for both variants.
+  function canResize(name){
+    const v = VARIANTS[(name||'').toLowerCase()];
+    return !!(v && TILES[v['1x1']] && TILES[v['1x2']]);
+  }
 
   // ---- remote <-> slots ------------------------------------------------------
   function slotsToRemote(){
@@ -665,17 +668,17 @@
   function buildPalette(){
     const pal=document.getElementById('palette');
     const tilesRow=document.getElementById('paletteTiles');
-    // Only tiles that have a configured default size (present in SIZES). Drops
-    // atlas leftovers with no config (e.g. `monsterbox`) and `_small` art. Also
+    // Only configured tiles (present in SIZES) that have art. Drops atlas
+    // leftovers with no config (e.g. `monsterbox`) and per-size variant art. Also
     // drops tiles that exist in the atlas/config but aren't BiniLand lobby tiles:
     // `funnystars` belongs to the Smart start screen (BiniLand uses StarDrawing).
     const NOT_BINILAND=new Set(['funnystars']);
-    const names=Object.keys(TILES).filter(k=>!k.endsWith('_small') && SIZES[k] && !NOT_BINILAND.has(k)).sort();
+    const names=Object.keys(SIZES).filter(k=>TILES[artKey(k)] && !NOT_BINILAND.has(k)).sort();
     for(const name of names){
       const chip=document.createElement('div');
       chip.className='chip'; chip.dataset.kind='tile'; chip.dataset.name=name;
       chip.title='Add '+name;
-      chip.innerHTML='<img src="'+TILES[name]+'"><div class="nm">'+esc(name)+'</div>';
+      chip.innerHTML='<img src="'+TILES[artKey(name)]+'"><div class="nm">'+esc(name)+'</div>';
       tilesRow.appendChild(chip);
     }
     pal.querySelectorAll('.chip').forEach(chip=>{
@@ -725,7 +728,9 @@
     // a few known display names not present in presets
     Object.assign(CANON,{colormatch:'ColorMatch',mysterybox:'MysteryBox',storyworld:'StoryWorld',
       howtodraw:'HowtoDraw',drawingpad:'DrawingPad',stardrawing:'StarDrawing',dressup:'Dressup',
-      colorbynumbers:'Colorbynumbers',funnystars:'FunnyStars',monsterbox:'MonsterBox'});
+      colorbynumbers:'Colorbynumbers',funnystars:'FunnyStars',monsterbox:'MonsterBox',
+      mandala:'Mandala',monsternails:'MonsterNails',cookinggames:'CookingGames',
+      monsterquest:'MonsterQuest',tamagotchi:'Tamagotchi'});
   })();
   function cap(k){ return CANON[k] || (k.charAt(0).toUpperCase()+k.slice(1)); }
 
